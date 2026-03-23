@@ -1,0 +1,506 @@
+openapi: 3.0.3
+info:
+  title: Neuron Fetcher API
+  version: 1.0.0
+  description: >
+    Inferred OpenAPI specification for the Neuron query/fetcher layer based on the
+    AWS SAM template and Java request handlers in the original codebase.
+    This spec documents the logical business API exposed by API Gateway.
+    In some deployments, the Lambda implementation may wrap responses in an
+    API Gateway/Lambda-style envelope with `statusCode`, `headers`, and `body`.
+servers:
+  - url: https://{apiId}.execute-api.{region}.amazonaws.com/{stage}
+    variables:
+      apiId:
+        default: example
+      region:
+        default: us-west-2
+      stage:
+        default: PROD
+tags:
+  - name: Search
+  - name: Insights
+  - name: Favorites
+  - name: Sync
+paths:
+  /search:
+    get:
+      tags: [Search]
+      summary: Search users, organizations, or recent searches
+      description: >
+        Supports three query patterns used by the fetcher handler:
+        `keyword` for user autocomplete, `orgName` for organization autocomplete,
+        or `email` for recent searches.
+      parameters:
+        - in: query
+          name: keyword
+          schema:
+            type: string
+          description: User-name autocomplete term.
+        - in: query
+          name: orgName
+          schema:
+            type: string
+          description: Organization autocomplete term.
+        - in: query
+          name: email
+          schema:
+            type: string
+            format: email
+          description: Email address used to fetch recent searches.
+      responses:
+        '200':
+          description: Search results
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+              examples:
+                autocomplete:
+                  value: ["Alice Jones", "Alicia Brown"]
+                recent:
+                  value: ["john@acme.com", "sara@globex.com"]
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      tags: [Search]
+      summary: Save a recent search
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MostRecentSearch'
+      responses:
+        '200':
+          description: Search saved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HandlerResponse'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /about:
+    get:
+      tags: [Insights]
+      summary: Get relationship facts for a person
+      parameters:
+        - in: query
+          name: email
+          required: true
+          schema:
+            type: string
+            format: email
+        - in: query
+          name: timeZone
+          required: true
+          schema:
+            type: string
+          description: Time zone identifier or display string used by the handler.
+        - in: query
+          name: responseTime
+          schema:
+            type: boolean
+            default: true
+        - in: query
+          name: activeTime
+          schema:
+            type: boolean
+            default: true
+        - in: query
+          name: night
+          schema:
+            type: boolean
+            default: true
+        - in: query
+          name: weekend
+          schema:
+            type: boolean
+            default: true
+      responses:
+        '200':
+          description: Relationship fact summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HandlerResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /talks:
+    get:
+      tags: [Insights]
+      summary: Get who else is talking to a contact
+      parameters:
+        - in: query
+          name: email
+          required: true
+          schema:
+            type: string
+            format: email
+      responses:
+        '200':
+          description: Related employees in communication graph
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HandlerResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /connects:
+    get:
+      tags: [Insights]
+      summary: Get people who can connect you to a contact
+      parameters:
+        - in: query
+          name: email
+          required: true
+          schema:
+            type: string
+            format: email
+        - in: query
+          name: size
+          schema:
+            type: integer
+            default: 10
+        - in: query
+          name: emailsExchanged
+          schema:
+            type: boolean
+            default: true
+        - in: query
+          name: sentimentScore
+          schema:
+            type: boolean
+            default: true
+        - in: query
+          name: inNetworkSince
+          schema:
+            type: boolean
+            default: true
+      responses:
+        '200':
+          description: Ranked connectors
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HandlerResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /overview:
+    get:
+      tags: [Insights]
+      summary: Get company overview or list of clients
+      description: >
+        If `domain` is absent, the service returns a list of companies.
+        If `domain` is present, the service returns the clients in contact for that company.
+      parameters:
+        - in: query
+          name: domain
+          schema:
+            type: string
+          description: Company or email-domain identifier.
+        - in: query
+          name: size
+          schema:
+            type: integer
+            default: 10
+      responses:
+        '200':
+          description: Overview data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HandlerResponse'
+        '500':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /favorite:
+    get:
+      tags: [Favorites]
+      summary: Get favorite users or companies
+      description: >
+        Supports three modes:
+        1. `email` only returns all favorite users and companies.
+        2. `email` + `user` checks one user favorite.
+        3. `email` + `company` checks one company favorite.
+      parameters:
+        - in: query
+          name: email
+          required: true
+          schema:
+            type: string
+            format: email
+        - in: query
+          name: user
+          schema:
+            type: string
+        - in: query
+          name: company
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Favorite lookup result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HandlerResponse'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      tags: [Favorites]
+      summary: Save a favorite user or company
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FavoriteRequest'
+      responses:
+        '200':
+          description: Favorite saved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HandlerResponse'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /individualSync:
+    post:
+      tags: [Sync]
+      summary: Start an individual synchronization flow
+      description: >
+        Present in the SAM template. The current codebase maps this through
+        API Gateway to an AWS Step Functions execution rather than the fetcher Lambda.
+      responses:
+        '200':
+          description: Sync workflow started
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+
+components:
+  responses:
+    ErrorResponse:
+      description: Error response
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/HandlerResponse'
+  schemas:
+    HandlerResponse:
+      type: object
+      properties:
+        average_response_time:
+          type: string
+          nullable: true
+        most_active_time:
+          type: string
+          nullable: true
+        isWeekendPerson:
+          type: boolean
+          nullable: true
+        isNightPerson:
+          type: boolean
+          nullable: true
+        whoIsTalking:
+          type: array
+          items:
+            $ref: '#/components/schemas/Employee'
+        whoCanConnect:
+          type: array
+          items:
+            $ref: '#/components/schemas/Connector'
+        totalTimeToParse:
+          type: string
+          nullable: true
+        averageTimeToParse:
+          type: string
+          nullable: true
+        companies:
+          type: array
+          items:
+            $ref: '#/components/schemas/Company'
+        clients:
+          type: array
+          items:
+            $ref: '#/components/schemas/Client'
+        passHistoryId:
+          type: string
+          nullable: true
+        nextPageToken:
+          type: string
+          nullable: true
+        isNextPageTokenEmpty:
+          type: string
+          nullable: true
+        personInNetwork:
+          type: boolean
+          description: Mapped from Java field `isPersonInNetwork`.
+        errorMessage:
+          type: string
+          nullable: true
+        favoriteUsers:
+          type: array
+          items:
+            type: string
+        favoriteCompanies:
+          type: array
+          items:
+            type: string
+        favoriteUser:
+          type: boolean
+          description: Mapped from Java field `isFavoriteUser`.
+        favoriteCompany:
+          type: boolean
+          description: Mapped from Java field `isFavoriteCompany`.
+    Employee:
+      type: object
+      properties:
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        company:
+          type: string
+    Connector:
+      type: object
+      properties:
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        sentimentScore:
+          type: number
+          format: double
+        neutralScore:
+          type: number
+          format: double
+        negativeScore:
+          type: number
+          format: double
+        positiveScore:
+          type: number
+          format: double
+        mixedScore:
+          type: number
+          format: double
+        longevityScore:
+          type: string
+        quantity:
+          type: string
+        emailsExchanged:
+          type: string
+        emailsSent:
+          type: string
+        emailsReceived:
+          type: string
+        invitesSent:
+          type: string
+        invitesReceived:
+          type: string
+        inNetworkSince:
+          type: string
+        inNetworkSinceDate:
+          type: string
+        lastEmailSent:
+          type: string
+    Company:
+      type: object
+      properties:
+        name:
+          type: string
+        sentimentScore:
+          type: string
+        positiveScore:
+          type: string
+        longevityScore:
+          type: string
+        quantity:
+          type: string
+        lastInteraction:
+          type: string
+        emailsSent:
+          type: string
+        emailsReceived:
+          type: string
+        invitesSent:
+          type: string
+        invitesReceived:
+          type: string
+        inNetworkSince:
+          type: string
+        inNetworkSinceDate:
+          type: string
+        lastEmailSent:
+          type: string
+    Client:
+      type: object
+      properties:
+        name:
+          type: string
+        emailId:
+          type: string
+          format: email
+        sentimentScore:
+          type: string
+        positiveScore:
+          type: string
+        longevityScore:
+          type: string
+        quantity:
+          type: string
+        lastInteraction:
+          type: string
+        emailsSent:
+          type: string
+        emailsReceived:
+          type: string
+        invitesSent:
+          type: string
+        invitesReceived:
+          type: string
+        inNetworkSince:
+          type: string
+        inNetworkSinceDate:
+          type: string
+        lastEmailSent:
+          type: string
+    MostRecentSearch:
+      type: object
+      required: [id, dateTime, searchedUser]
+      properties:
+        id:
+          type: string
+          description: Email ID stored as the DynamoDB hash key.
+        dateTime:
+          type: string
+          description: Date-time value stored as the DynamoDB range key.
+        searchedUser:
+          type: string
+    FavoriteRequest:
+      type: object
+      required: [id, isFavorite]
+      properties:
+        id:
+          type: string
+          description: Email or user identifier used as the favorite owner key.
+        user:
+          type: string
+          nullable: true
+        company:
+          type: string
+          nullable: true
+        isFavorite:
+          type: boolean
